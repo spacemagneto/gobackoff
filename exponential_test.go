@@ -54,6 +54,15 @@ func TestExponentialStrategy(t *testing.T) {
 		}
 	})
 
+	t.Run("LargeBaseDelayIsExact", func(t *testing.T) {
+		baseDelay := time.Duration(1<<53 + 1)
+		exponential := NewExponential(baseDelay, baseDelay+10)
+
+		assert.Equal(t, baseDelay, exponential.Next())
+		exponential.Reset()
+		assert.Equal(t, baseDelay, exponential.Next())
+	})
+
 	t.Run("SequenceWithCustomStep", func(t *testing.T) {
 		exponential := NewExponential(time.Second, time.Minute, WithStep(1.5))
 
