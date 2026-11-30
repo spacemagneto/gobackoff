@@ -13,6 +13,10 @@ const (
 
 	// DefaultStep is multiplier for exponential growth (2.0 doubles delay each retry)
 	DefaultStep = 2.0
+
+	// DefaultJitterFactor is spread of ProportionalJitter around exponential delay 0.2 gives +- 20% same value gRPC connection backoff uses
+	// source: https://github.com/grpc/grpc/blob/master/doc/connection-backoff.md#proposed-backoff-algorithm
+	DefaultJitterFactor = 0.2
 )
 
 // Backoff provides delays for single retry chain
