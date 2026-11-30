@@ -65,8 +65,9 @@ func normalizeStep(step float64) float64 {
 // NOTE: behavior varies in Go, so checking sign after conversion isnt reliable
 // Infinity/NaN also fail comparison and safely return maxDelay
 func expLimit(baseDelay, maxDelay time.Duration, step float64, attempt int) time.Duration {
-	if attempt < 0 {
-		attempt = 0
+	if attempt <= 0 {
+		// preserve exact base delay, including nanoseconds lost in float64
+		return min(baseDelay, maxDelay)
 	}
 
 	limit := float64(baseDelay) * math.Pow(step, float64(attempt))
