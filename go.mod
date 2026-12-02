@@ -1,6 +1,6 @@
 module github.com/spacemagneto/gobackoff/v2
 
-go 1.26.0
+go 1.24
 
 require github.com/stretchr/testify v1.12.1
 
