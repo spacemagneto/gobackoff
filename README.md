@@ -11,10 +11,6 @@ A Go package providing composable retry delay strategies based on the recommenda
 
 When a service call fails, naive retry logic that immediately retries or retries at fixed intervals can make things worse under load. This package provides several well-known backoff strategies that help distribute retry pressure across clients, reducing contention and improving system resilience.
 
-The `retry` subpackage runs operations with a fresh backoff per call and a shared retry budget in memory or Redis. Run `go run ./cmd/retrydemo` to see how the budget changes the number of HTTP requests when twelve clients receive a 503. [Usage and design guide (Russian)](docs/distributed-retry-coordination.md)
-
-Learn how to handle a lost response after commit, duplicate events, and retry storms in the [hands-on distributed retries tutorial (Russian)](docs/distributed-retries-tutorial.md).
-
 ---
 
 ## Installation
@@ -27,12 +23,12 @@ go get github.com/spacemagneto/gobackoff/v2
 
 ## Defaults
 
-| Constant              | Value | Description                                           |
-|-----------------------|-------|-------------------------------------------------------|
-| `DefaultMinBackoff`   | `1s`  | Starting delay if strategy is initialized with `<= 0` |
-| `DefaultMaxBackoff`   | `20s` | Cap used if strategy is initialized with `<= 0`       |
-| `DefaultStep`         | `2.0` | Growth factor if `WithStep` is not passed or `<= 1`   |
-| `DefaultJitterFactor` | `0.2` | Spread of `ProportionalJitter` if factor is `<= 0`    |
+| Constant              | Value | Description                                                    |
+|-----------------------|-------|----------------------------------------------------------------|
+| `DefaultMinBackoff`   | `1s`  | Starting delay if strategy is initialized with `<= 0`          |
+| `DefaultMaxBackoff`   | `20s` | Cap used if strategy is initialized with `<= 0`                |
+| `DefaultStep`         | `2.0` | Growth factor if `WithStep` is omitted, `<= 1`, `NaN`, or `Inf` |
+| `DefaultJitterFactor` | `0.2` | Spread of `ProportionalJitter` if factor is `<= 0`, `NaN`, or `Inf` |
 
 If the cap is less than the base, the cap is lifted to the base.
 
@@ -71,9 +67,15 @@ func (c *Client) Fetch(ctx context.Context) error {
         if err == nil {
             return nil
         }
+        // ... stop on non-retryable error
 
-        // ... stop on non-retryable error or ctx.Done()
-        time.Sleep(b.Next())
+        timer := time.NewTimer(b.Next())
+        select {
+        case <-ctx.Done():
+            timer.Stop()
+            return ctx.Err()
+        case <-timer.C:
+        }
     }
 }
 ```
@@ -189,7 +191,7 @@ limit = min(cap, base * step^attempt)
 sleep = random_between(limit * (1 - factor), min(cap, limit * (1 + factor)))
 ```
 
-`factor <= 0` (or NaN) falls back to `DefaultJitterFactor`, `factor > 1` is cut to `1`.
+`factor <= 0`, `NaN`, or `Inf` falls back to `DefaultJitterFactor`, `factor > 1` is cut to `1`.
 
 > **The cap cuts the range instead of clamping the value.** gRPC lets the delay go above the cap; here it never does.
 > Clamping a drawn value to the cap would put most draws on exactly `cap`, and clients would synchronize again.
@@ -229,15 +231,15 @@ b.Next() // random in [1s, previous * 3], never above 20s
 
 ## Strategy Comparison
 
-| Strategy             | Jitter | State-aware | Lower bound guaranteed | Best for                                  |
-|----------------------|--------|-------------|------------------------|-------------------------------------------|
-| `Fixed`              | ✗      | ✗           | ✓                      | Simple polling                            |
-| `Exponential`        | ✗      | ✗           | ✓                      | Baseline / non-concurrent scenarios       |
-| `Linear`             | ✗      | ✗           | ✓                      | Polling, short outages                    |
-| `FullJitter`         | ✓      | ✗           | ✗                      | High-concurrency, thundering herd         |
-| `EqualJitter`        | ✓      | ✗           | ✓                      | Balance between predictability and spread |
-| `ProportionalJitter` | ✓      | ✗           | ✓ (`factor < 1`)       | Predictable timing, reconnect loops       |
-| `DecorrelatedJitter` | ✓      | ✓           | ✓                      | Large-scale distributed systems           |
+| Strategy             | Jitter | Depends on prev delay | Lower bound guaranteed | Best for                                  |
+|----------------------|--------|-----------------------|------------------------|-------------------------------------------|
+| `Fixed`              | ✗      | ✗                     | ✓                      | Simple polling                            |
+| `Exponential`        | ✗      | ✗                     | ✓                      | Baseline / non-concurrent scenarios       |
+| `Linear`             | ✗      | ✗                     | ✓                      | Polling, short outages                    |
+| `FullJitter`         | ✓      | ✗                     | ✗                      | High-concurrency, thundering herd         |
+| `EqualJitter`        | ✓      | ✗                     | ✓                      | Balance between predictability and spread |
+| `ProportionalJitter` | ✓      | ✗                     | ✓ (`factor < 1`)       | Predictable timing, reconnect loops       |
+| `DecorrelatedJitter` | ✓      | ✓                     | ✓                      | Large-scale distributed systems           |
 
 ---
 
