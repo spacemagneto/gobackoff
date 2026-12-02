@@ -20,9 +20,14 @@ func TestOptions(t *testing.T) {
 	})
 
 	t.Run("StepDoesNotGrowFallsBackToDefault", func(t *testing.T) {
-		for _, step := range []float64{1, 0.5, 0, -2, math.NaN()} {
+		for _, step := range []float64{1, 0.5, 0, -1, -2, math.NaN(), math.Inf(1), math.Inf(-1)} {
 			assert.Equal(t, DefaultStep, applyOptions([]Option{WithStep(step)}).step, "step %v", step)
 		}
+	})
+
+	t.Run("NilOptionIgnored", func(t *testing.T) {
+		assert.Equal(t, DefaultStep, applyOptions([]Option{nil}).step)
+		assert.Equal(t, 1.5, applyOptions([]Option{nil, WithStep(1.5), nil}).step)
 	})
 
 	t.Run("LastOptionWins", func(t *testing.T) {
@@ -40,9 +45,17 @@ func TestNormalizeBounds(t *testing.T) {
 	})
 
 	t.Run("NonPositiveValuesGetDefaults", func(t *testing.T) {
-		baseDelay, maxDelay := normalizeBounds(0, -10*time.Second)
-		assert.Equal(t, DefaultMinBackoff, baseDelay)
-		assert.Equal(t, DefaultMaxBackoff, maxDelay)
+		expectedDuration := [][2]time.Duration{
+			{0, -10 * time.Second},
+			{-1, -1},
+			{math.MinInt64, math.MinInt64},
+		}
+
+		for _, tc := range expectedDuration {
+			baseDelay, maxDelay := normalizeBounds(tc[0], tc[1])
+			assert.Equal(t, DefaultMinBackoff, baseDelay)
+			assert.Equal(t, DefaultMaxBackoff, maxDelay)
+		}
 	})
 
 	t.Run("MaxLiftedToBase", func(t *testing.T) {
@@ -75,4 +88,29 @@ func TestExpLimit(t *testing.T) {
 			assert.Equal(t, maxDelay, expLimit(time.Second, maxDelay, 2, attempt), "attempt %d", attempt)
 		}
 	})
+}
+
+func TestZeroValueStrategiesDoNotPanic(t *testing.T) {
+	t.Parallel()
+
+	strategies := []Backoff{
+		&Fixed{},
+		&Exponential{},
+		&Linear{},
+		&FullJitter{},
+		&EqualJitter{},
+		&ProportionalJitter{},
+		&DecorrelatedJitter{},
+	}
+
+	for _, strategy := range strategies {
+		assert.NotPanics(t, func() {
+			for i := 0; i < 3; i++ {
+				assert.Equal(t, time.Duration(0), strategy.Next())
+			}
+
+			strategy.Reset()
+			assert.Equal(t, time.Duration(0), strategy.Next())
+		})
+	}
 }

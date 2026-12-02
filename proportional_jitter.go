@@ -1,6 +1,7 @@
 package backoff
 
 import (
+	"math"
 	"time"
 )
 
@@ -34,7 +35,7 @@ type ProportionalJitter struct {
 // NewProportionalJitter creates [ProportionalJitter] strategy
 // Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff]
 // When maxDelay < baseDelay, maxDelay is raised to baseDelay
-// Zero, negative, or NaN factor falls back to [DefaultJitterFactor]
+// Zero, negative, NaN, or Inf factor falls back to [DefaultJitterFactor]
 // factor > 1 is capped at 1 so lower bound stays >= 0
 // growth factor defaults to [DefaultStep], pass [WithStep] to override
 func NewProportionalJitter(baseDelay, maxDelay time.Duration, factor float64, opts ...Option) *ProportionalJitter {
@@ -78,7 +79,7 @@ func (p *ProportionalJitter) Reset() {
 
 func normalizeFactor(factor float64) float64 {
 	// written as !(factor > 0) on purpose: NaN fails every comparison and must land here too
-	if !(factor > 0) {
+	if !(factor > 0) || math.IsInf(factor, 0) {
 		return DefaultJitterFactor
 	}
 

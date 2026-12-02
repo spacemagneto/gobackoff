@@ -1,6 +1,7 @@
 package backoff
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -11,9 +12,12 @@ func TestFixedBackoffStrategy(t *testing.T) {
 	t.Parallel()
 
 	t.Run("InitStrategyWithoutDelay", func(t *testing.T) {
-		fixed := NewFixed(0)
-		assert.NotNil(t, fixed)
-		assert.Equal(t, DefaultMinBackoff, fixed.delay)
+		durations := []time.Duration{0, -1, -time.Second, math.MinInt64}
+		for _, delay := range durations {
+			fixed := NewFixed(delay)
+			assert.NotNil(t, fixed)
+			assert.Equal(t, DefaultMinBackoff, fixed.delay)
+		}
 	})
 
 	t.Run("InitStrategyWithDelay", func(t *testing.T) {

@@ -41,11 +41,11 @@ func TestProportionalJitter(t *testing.T) {
 	})
 
 	t.Run("FactorNormalized", func(t *testing.T) {
-		for _, factor := range []float64{0, -0.5, math.NaN()} {
+		factors := []float64{0, -0.5, -1, math.NaN(), math.Inf(1), math.Inf(-1)}
+		for _, factor := range factors {
 			assert.Equal(t, DefaultJitterFactor, normalizeFactor(factor), "factor %v", factor)
 		}
 
-		// above 1 lower side of range would go below zero
 		assert.Equal(t, 1.0, normalizeFactor(1.5))
 		assert.Equal(t, 0.3, normalizeFactor(0.3))
 	})

@@ -39,6 +39,10 @@ func NewLinear(baseDelay, maxDelay, increment time.Duration) *Linear {
 
 // Next returns delay for current attempt and advances counter
 func (l *Linear) Next() time.Duration {
+	if l.increment <= 0 {
+		return l.maxDelay
+	}
+
 	// compare attempt against whole steps left to cap instead of multiplying first:
 	// increment*attempt can overflow. Counter stops here too, so endless loop cant overflow it
 	if int64(l.attempt) > int64((l.maxDelay-l.baseDelay)/l.increment) {

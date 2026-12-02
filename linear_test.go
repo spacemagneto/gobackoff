@@ -90,4 +90,9 @@ func TestLinearStrategy(t *testing.T) {
 
 		assert.Equal(t, maxDelay, linear.Next())
 	})
+
+	t.Run("ZeroValueDoesNotPanic", func(t *testing.T) {
+		var linear Linear
+		assert.Equal(t, time.Duration(0), linear.Next())
+	})
 }
