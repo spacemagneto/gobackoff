@@ -34,3 +34,7 @@ go.work.sum
 setup.sh
 
 *.csv
+
+/retry
+/docs
+/cmd
