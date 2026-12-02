@@ -1,4 +1,4 @@
-// Package backoff computes retry delays to spread load when calls fail
+// Package backoff computes retry delays to spread load when calls fail.
 //
 // Pick strategy by failure pattern:
 //   - [Fixed] - constant delay for simple polling
@@ -9,14 +9,14 @@
 //   - [ProportionalJitter] - random spread around exponential curve, fits reconnect loops
 //   - [DecorrelatedJitter] - random walk from previous delay, fits large distributed systems
 //
-// All strategies implement [Backoff]. Exponential strategies accept [WithStep] to change growth multiplier
-// Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff]
-// When maxDelay is smaller than baseDelay, maxDelay is raised to baseDelay
+// All strategies implement [Backoff]. Exponential strategies accept [WithStep] to change growth multiplier.
+// Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff].
+// When maxDelay is smaller than baseDelay, maxDelay is raised to baseDelay.
 //
 // # One instance per retry chain
 //
-// Strategies keep internal state (attempt counter or previous delay) and are not safe for concurrent use
-// Create fresh strategy inside retrying function, or call Reset when chain ends
+// Strategies keep internal state (attempt counter or previous delay) and are not safe for concurrent use.
+// Create fresh strategy inside retrying function, or call Reset when chain ends.
 //
 // # Usage
 //
