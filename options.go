@@ -13,7 +13,7 @@ type strategyOptions struct {
 }
 
 // WithStep sets growth multiplier between retries
-// Values <= 1 or NaN fall back to [DefaultStep] so delay keeps growing
+// Values <= 1, NaN, or Inf fall back to [DefaultStep] so delay keeps growing
 func WithStep(step float64) Option {
 	return func(o *strategyOptions) {
 		o.step = step
@@ -22,7 +22,12 @@ func WithStep(step float64) Option {
 
 func applyOptions(opts []Option) strategyOptions {
 	options := strategyOptions{step: DefaultStep}
+
 	for _, opt := range opts {
+		if opt == nil {
+			continue
+		}
+
 		opt(&options)
 	}
 
@@ -52,7 +57,7 @@ func normalizeBounds(baseDelay, maxDelay time.Duration) (time.Duration, time.Dur
 func normalizeStep(step float64) float64 {
 	// NOTE: write as !(step > 1) on purpose
 	// NaN fails every comparison and must land here too
-	if !(step > 1) {
+	if !(step > 1) || math.IsInf(step, 0) {
 		return DefaultStep
 	}
 
