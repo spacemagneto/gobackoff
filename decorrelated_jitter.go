@@ -5,18 +5,14 @@ import (
 	"time"
 )
 
-// DecorrelatedJitter implements jitter strategy where next delay
-// depends on previous delay rather than attempt number.
+// DecorrelatedJitter computes next delay from previous delay instead of attempt counter
 //
-// Produces random walk delay grows on average, but can also drop back toward base
-// Fits desynchronization in large-scale distributed systems.
+// Produces random walk that grows on average and can drop back toward baseDelay
+// Use to desynchronize clients in large distributed systems
 //
-// Formula differs from AWS blog on purpose AWS caps after drawing:
-// min(cap, random_between(base, prev*3)), so once prev*3 passes cap
-// most draws collapse onto exact cap and clients synchronize again.
-//
-// Here cap applies to range: random_between(base, min(cap, prev*3)),
-// keeping delays spread across whole range.
+// Formula: random(baseDelay, min(maxDelay, prev*3)), first call returns baseDelay
+// differs from AWS blog on purpose: AWS clamps after draw, which piles retries onto maxDelay once prev*3 passes cap
+// Cutting range before draw keeps delays spread across [baseDelay, maxDelay]
 //
 // Reference: https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
 type DecorrelatedJitter struct {
@@ -25,23 +21,24 @@ type DecorrelatedJitter struct {
 	prev      time.Duration
 }
 
-// NewDecorrelatedJitter creates DecorrelatedJitter strategy
-// use pkg def if baseDelay or maxDelay is zero or negative and raises maxDelay to baseDelay if small
+// NewDecorrelatedJitter creates [DecorrelatedJitter] strategy
+// Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff]
+// When maxDelay < baseDelay, maxDelay is raised to baseDelay
 func NewDecorrelatedJitter(baseDelay, maxDelay time.Duration) *DecorrelatedJitter {
 	baseDelay, maxDelay = normalizeBounds(baseDelay, maxDelay)
 
 	return &DecorrelatedJitter{baseDelay: baseDelay, maxDelay: maxDelay}
 }
 
-// Next returns random delay in [base, min(cap, previous*3)] and stores it
-// First call after creation or Reset returns exact base
+// Next returns random delay in [baseDelay, min(maxDelay, prev*3)] and saves result for next call
+// First call after creation or Reset returns baseDelay
 func (d *DecorrelatedJitter) Next() time.Duration {
 	d.prev = decorrelatedJitter(d.baseDelay, d.maxDelay, d.prev)
 
 	return d.prev
 }
 
-// Reset clears previous delay so next call returns base again
+// Reset clears previous delay so next call returns baseDelay again
 func (d *DecorrelatedJitter) Reset() {
 	d.prev = 0
 }

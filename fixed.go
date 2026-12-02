@@ -4,14 +4,15 @@ import (
 	"time"
 )
 
-// Fixed implements static backoff strategy
-// always returns same duration need only for simple polling or when delay growth isnt needed
+// Fixed returns same delay on every retry
+//
+// Use for simple polling or when delay growth is not needed
 type Fixed struct {
 	delay time.Duration
 }
 
-// NewFixed creates Fixed strategy with constant delay
-// Falls back to DefaultMinBackoff if delay is zero or negative
+// NewFixed creates [Fixed] strategy with constant delay
+// Zero or negative delay falls back to [DefaultMinBackoff]
 func NewFixed(delay time.Duration) *Fixed {
 	if delay <= 0 {
 		delay = DefaultMinBackoff
@@ -20,10 +21,10 @@ func NewFixed(delay time.Duration) *Fixed {
 	return &Fixed{delay: delay}
 }
 
-// Next returns the fixed delay
+// Next returns configured delay
 func (f *Fixed) Next() time.Duration {
 	return f.delay
 }
 
-// Reset mock, implement only next
+// Reset does nothing because [Fixed] keeps no state
 func (f *Fixed) Reset() {}

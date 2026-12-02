@@ -4,16 +4,17 @@ import (
 	"time"
 )
 
-// ProportionalJitter implements exponential backoff with random spread around exponential delay
-// delay lands in [limit*(1-factor), limit*(1+factor)], where limit = min(cap, base * step^attempt)
+// ProportionalJitter spreads delay randomly around exponential curve.
 //
-// Full and Equal jitter draw from zero or from half of limit, so wait time swings hard between calls.
-// Here delay stays close to exponential curve and still breaks client sync:
-// fits cases where caller needs predictable timing, for example reconnect loops.
-// gRPC connection backoff uses same scheme
+// Formula:
 //
-// Range upper side is cut by cap instead of clamping drawn value:
-// clamping would pile draws onto exact cap and clients would sync again at cap
+//		random(limit*(1-factor),
+//		min(maxDelay, limit*(1+factor))),
+//	where limit = min(maxDelay, baseDelay * step^attempt)
+//
+// Use when caller needs predictable timing without client sync, for example reconnect loops
+// Matches gRPC connection backoff, except upper range is cut by maxDelay instead of clamping drawn value
+// so retries stay spread instead of piling up at maxDelay
 //
 // Reference: https://github.com/grpc/grpc/blob/master/doc/connection-backoff.md
 type ProportionalJitter struct {
@@ -30,11 +31,12 @@ type ProportionalJitter struct {
 	attempt int
 }
 
-// NewProportionalJitter creates ProportionalJitter strategy
-// use pkg defaults if baseDelay or maxDelay is zero or negative and raises maxDelay to baseDelay if smaller
-// factor sets spread around delay: zero, negative or NaN(i hate js, if you know, you know FOR EMPEROR!) falls back to DefaultJitterFactor,
-// above 1 is cut to 1 because lower side of range would go below zero
-// growth factor defaults to DefaultStep unless WithStep is passed
+// NewProportionalJitter creates [ProportionalJitter] strategy
+// Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff]
+// When maxDelay < baseDelay, maxDelay is raised to baseDelay
+// Zero, negative, or NaN factor falls back to [DefaultJitterFactor]
+// factor > 1 is capped at 1 so lower bound stays >= 0
+// growth factor defaults to [DefaultStep], pass [WithStep] to override
 func NewProportionalJitter(baseDelay, maxDelay time.Duration, factor float64, opts ...Option) *ProportionalJitter {
 	baseDelay, maxDelay = normalizeBounds(baseDelay, maxDelay)
 	options := applyOptions(opts)
@@ -47,7 +49,7 @@ func NewProportionalJitter(baseDelay, maxDelay time.Duration, factor float64, op
 	}
 }
 
-// Next returns random delay in [limit*(1-factor), min(cap, limit*(1+factor))] and advances to next attempt
+// Next returns random delay in [limit*(1-factor), min(maxDelay, limit*(1+factor))] and advances attempt counter.
 func (p *ProportionalJitter) Next() time.Duration {
 	limit := expLimit(p.baseDelay, p.maxDelay, p.step, p.attempt)
 
@@ -69,7 +71,7 @@ func (p *ProportionalJitter) Next() time.Duration {
 	return low + fullJitter(high-low)
 }
 
-// Reset restarts chain from first attempt
+// Reset sets attempt counter back to 0.
 func (p *ProportionalJitter) Reset() {
 	p.attempt = 0
 }

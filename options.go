@@ -5,15 +5,15 @@ import (
 	"time"
 )
 
-// Option for exponential strategies Exponential, FullJitter, EqualJitter
+// Option configures exponential strategies: [Exponential], [FullJitter], [EqualJitter], and [ProportionalJitter]
 type Option func(*strategyOptions)
 
 type strategyOptions struct {
 	step float64
 }
 
-// WithStep sets growth multiplier between retrie
-// Values less than or equal to 1 (and NaN) fall back to DefaultStep so delay still grows
+// WithStep sets growth multiplier between retries
+// Values <= 1 or NaN fall back to [DefaultStep] so delay keeps growing
 func WithStep(step float64) Option {
 	return func(o *strategyOptions) {
 		o.step = step
@@ -59,7 +59,7 @@ func normalizeStep(step float64) float64 {
 	return step
 }
 
-// expLimit returns min(maxDelay, baseDelay * step^attempt).
+// expLimit returns min(maxDelay, baseDelay * step^attempt)
 //
 // comparison runs in float before int64 conversion out-of-range float-to-int64
 // NOTE: behavior varies in Go, so checking sign after conversion isnt reliable

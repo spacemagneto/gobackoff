@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// EqualJitter implements exponential backoff where half of delay is fixed
-// and half is random, keeping delay at least half of current limit
+// EqualJitter splits exponential limit in half: first half is fixed, second half is random
 //
-// # Offers higher lower bound than FullJitter while still spreading clients apart
+// Formula: limit/2 + random(0, limit/2), where limit = min(maxDelay, baseDelay * step^attempt)
+// Use to keep predictable lower bound while still spreading clients apart
 //
 // Reference: https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
 type EqualJitter struct {
@@ -24,9 +24,10 @@ type EqualJitter struct {
 	attempt int
 }
 
-// NewEqualJitter creates EqualJitter strategy
-// use pkg def if baseDelay or maxDelay is zero or negative and raises maxDelay to baseDelay if smaller
-// growth factor def to DefaultStep unless WithStep is passed
+// NewEqualJitter creates [EqualJitter] strategy
+// Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff]
+// When maxDelay < baseDelay, maxDelay is raised to baseDelay
+// Growth factor defaults to [DefaultStep]; pass [WithStep] to override
 func NewEqualJitter(baseDelay, maxDelay time.Duration, opts ...Option) *EqualJitter {
 	baseDelay, maxDelay = normalizeBounds(baseDelay, maxDelay)
 	options := applyOptions(opts)
@@ -34,7 +35,7 @@ func NewEqualJitter(baseDelay, maxDelay time.Duration, opts ...Option) *EqualJit
 	return &EqualJitter{baseDelay: baseDelay, maxDelay: maxDelay, step: options.step}
 }
 
-// Next returns random delay in [limit/2, limit], where limit = min(cap, base * step^attempt) and advances to next attempt
+// Next returns random delay in [limit/2, limit] and advances attempt counter
 func (e *EqualJitter) Next() time.Duration {
 	limit := expLimit(e.baseDelay, e.maxDelay, e.step, e.attempt)
 
@@ -46,7 +47,7 @@ func (e *EqualJitter) Next() time.Duration {
 	return equalJitter(limit)
 }
 
-// Reset restarts chain from first attempt
+// Reset sets attempt counter back to 0
 func (e *EqualJitter) Reset() {
 	e.attempt = 0
 }

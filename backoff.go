@@ -5,31 +5,31 @@ import (
 )
 
 const (
-	// DefaultMinBackoff is starting delay when strategy gets zero or negative duration
+	// DefaultMinBackoff is starting delay used when baseDelay is zero or negative
 	DefaultMinBackoff = 1 * time.Second
 
-	// DefaultMaxBackoff is upper limit when strategy gets zero or negative cap
+	// DefaultMaxBackoff is upper limit used when maxDelay is zero or negative
 	DefaultMaxBackoff = 20 * time.Second
 
-	// DefaultStep is multiplier for exponential growth (2.0 doubles delay each retry)
+	// DefaultStep is growth multiplier used when [WithStep] is omitted or <= 1
+	// Value 2.0 doubles delay on each retry.
 	DefaultStep = 2.0
 
-	// DefaultJitterFactor is spread of ProportionalJitter around exponential delay 0.2 gives +- 20% same value gRPC connection backoff uses
+	// DefaultJitterFactor is default spread for [ProportionalJitter] around exponential delay
+	// Value 0.2 gives +-20%, matching gRPC connection backoff
 	// source: https://github.com/grpc/grpc/blob/master/doc/connection-backoff.md#proposed-backoff-algorithm
 	DefaultJitterFactor = 0.2
 )
 
-// Backoff provides delays for single retry chain
+// Backoff returns retry delays for single retry chain
 //
-// Strategy tracks its own state (attempt counter or last delay)
-// so caller just asks for next delay without track any
-// One instance serves single chain and isnt safe for concurrent use
-// create new instance per chain, or call Reset when chain finish
+// Strategy tracks own state (attempt counter or previous delay), so caller just asks for next delay
+// One instance serves one chain and is not safe for concurrent use
+// Create new instance per chain, or call Reset after chain ends
 type Backoff interface {
-	// Next returns the delay before the next retry.
-	// It never exceeds the cap set at initialization.
+	// Next returns delay before next retry, never above maxDelay.
 	Next() time.Duration
 
-	// Reset starts the chain over: the next call to Next returns the first delay again.
+	// Reset restarts chain so next call to Next returns first delay again.
 	Reset()
 }

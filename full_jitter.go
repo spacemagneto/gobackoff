@@ -6,11 +6,11 @@ import (
 	"time"
 )
 
-// FullJitter implements exponential backoff with fully random delay
-// Computes exponential limit for each attempt and returns random value between 0 and that limit
+// FullJitter picks random delay between 0 and current exponential limit
 //
-// maximizes client spread to prevent thundering herd
-// tradeoff is no lower bound, so delay can be close to zero.
+// Formula: random(0, min(maxDelay, baseDelay * step^attempt))
+// Use under high concurrency to spread retries and prevent thundering herd
+// Trade-off: no lower bound, so delay can land near zero
 //
 // Reference: https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
 type FullJitter struct {
@@ -26,9 +26,10 @@ type FullJitter struct {
 	attempt int
 }
 
-// NewFullJitter creates FullJitter strategy.
-// use pkg def if baseDelay or maxDelay is zero or negative and raises maxDelay to baseDelay if smaller.
-// growth factor def to DefaultStep unless WithStep is passed
+// NewFullJitter creates [FullJitter] strategy
+// Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff]
+// When maxDelay < baseDelay, maxDelay is raised to baseDelay
+// Growth factor defaults to [DefaultStep]; pass [WithStep] to override
 func NewFullJitter(baseDelay, maxDelay time.Duration, opts ...Option) *FullJitter {
 	baseDelay, maxDelay = normalizeBounds(baseDelay, maxDelay)
 	options := applyOptions(opts)
@@ -36,7 +37,7 @@ func NewFullJitter(baseDelay, maxDelay time.Duration, opts ...Option) *FullJitte
 	return &FullJitter{baseDelay: baseDelay, maxDelay: maxDelay, step: options.step}
 }
 
-// Next returns rand delay in [0, min(cap, base * step^attempt)] and advances to next attempt
+// Next returns random delay in [0, limit] and advances attempt counter
 func (f *FullJitter) Next() time.Duration {
 	limit := expLimit(f.baseDelay, f.maxDelay, f.step, f.attempt)
 
@@ -48,7 +49,7 @@ func (f *FullJitter) Next() time.Duration {
 	return fullJitter(limit)
 }
 
-// Reset restarts chain from first attempt
+// Reset sets attempt counter back to 0
 func (f *FullJitter) Reset() {
 	f.attempt = 0
 }

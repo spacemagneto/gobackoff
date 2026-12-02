@@ -4,11 +4,11 @@ import (
 	"time"
 )
 
-// Exponential implements deterministic exponential backoff strategy.
-// No randomness: every chain gets same sequence of delays.
+// Exponential grows delay by fixed multiplier on each retry with no randomness
 //
-// Delay follows formula: min(cap, base * step^attempt), attempts counted from 0 so first delay equals base
-// Fits baseline use or cases where client synchronization isnt risk under contention prefer jitter strategy
+// Formula: min(maxDelay, baseDelay * step^attempt), attempts start at 0 so first delay is baseDelay
+// Use for baseline retries without contention
+// Under load, pick jitter strategy instead to avoid thundering herd
 type Exponential struct {
 	baseDelay time.Duration
 	maxDelay  time.Duration
@@ -22,10 +22,10 @@ type Exponential struct {
 	attempt int
 }
 
-// NewExponential creates Exponential strategy.
-// use pkg def if baseDelay or maxDelay is zero or negative
-// raises maxDelay to match baseDelay if maxDelay is smaller
-// growth factor def to DefaultStep unless WithStep is passed
+// NewExponential creates [Exponential] strategy
+// Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff]
+// When maxDelay < baseDelay, maxDelay is raised to baseDelay
+// Growth factor defaults to [DefaultStep]; pass [WithStep] to override
 func NewExponential(baseDelay, maxDelay time.Duration, opts ...Option) *Exponential {
 	baseDelay, maxDelay = normalizeBounds(baseDelay, maxDelay)
 	options := applyOptions(opts)
@@ -33,7 +33,7 @@ func NewExponential(baseDelay, maxDelay time.Duration, opts ...Option) *Exponent
 	return &Exponential{baseDelay: baseDelay, maxDelay: maxDelay, step: options.step}
 }
 
-// Next returns delay for current attempt and advances to next one
+// Next returns delay for current attempt and advances counter
 func (e *Exponential) Next() time.Duration {
 	delay := expLimit(e.baseDelay, e.maxDelay, e.step, e.attempt)
 
@@ -46,7 +46,7 @@ func (e *Exponential) Next() time.Duration {
 	return delay
 }
 
-// Reset restarts chain from base delay
+// Reset sets attempt counter back to 0
 func (e *Exponential) Reset() {
 	e.attempt = 0
 }
