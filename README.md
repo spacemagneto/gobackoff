@@ -11,6 +11,8 @@ A Go package providing composable retry delay strategies based on the recommenda
 
 When a service call fails, naive retry logic that immediately retries or retries at fixed intervals can make things worse under load. This package provides several well-known backoff strategies that help distribute retry pressure across clients, reducing contention and improving system resilience.
 
+![Backoff strategies delay growth](./backoff_strategies.svg)
+
 ---
 
 ## Installation
