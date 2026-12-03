@@ -1,63 +1,64 @@
 package backoff
 
 import (
+	"math"
 	"math/rand/v2"
 	"time"
 )
 
-// FullJitter implements an exponential backoff strategy with a fully randomized delay.
-// This strategy calculates the maximum possible delay for the current attempt
-// and returns a random value between 0 and that maximum.
+// FullJitter picks random delay between 0 and current exponential limit
 //
-// Full Jitter is highly recommended for large-scale distributed systems because
-// it provides the best protection against "thundering herd" issues by ensuring
-// maximum client desynchronization.
+// Formula: random(0, min(maxDelay, baseDelay * step^attempt))
+// Use under high concurrency to spread retries and prevent thundering herd
+// Trade-off: no lower bound, so delay can land near zero
 //
 // Reference: https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
 type FullJitter struct {
-	baseDelay, maxDelay time.Duration
+	baseDelay time.Duration
+	maxDelay  time.Duration
+	step      float64
+
+	// NOTE: why i dont use mutex, atomic, why? isnt not solved race cond problem
+	// state belongs to retry chain, isnt shared strategy
+	// look if first goroutine got err Next return 1s,
+	// second goroutine got error Next return 2s instead of 1s
+	// under load counter hits cap immediately and all goroutines sleep max delay
+	attempt int
 }
 
-// NewFullJitter initializes a new FullJitter strategy.
-// If delay or max are less than or equal to zero, package defaults are used.
-// If max is less than delay, max is set to delay.
-func NewFullJitter(delay, max time.Duration) *FullJitter {
-	if delay <= 0 {
-		delay = DefaultMinBackoff
-	}
+// NewFullJitter creates [FullJitter] strategy
+// Zero or negative bounds fall back to [DefaultMinBackoff] and [DefaultMaxBackoff]
+// When maxDelay < baseDelay, maxDelay is raised to baseDelay
+// Growth factor defaults to [DefaultStep]; pass [WithStep] to override
+func NewFullJitter(baseDelay, maxDelay time.Duration, opts ...Option) *FullJitter {
+	baseDelay, maxDelay = normalizeBounds(baseDelay, maxDelay)
+	options := applyOptions(opts)
 
-	if max <= 0 {
-		max = DefaultMaxBackoff
-	}
-
-	if max < delay {
-		max = delay
-	}
-
-	return &FullJitter{baseDelay: delay, maxDelay: max}
+	return &FullJitter{baseDelay: baseDelay, maxDelay: maxDelay, step: options.step}
 }
 
-// Next calculates the next delay using the Full Jitter formula:
-// sleep = random_between(0, min(cap, base * 2^attempt))
-//
-// Arguments:
-//   - attempt: The current retry attempt number (1, 2, 3...).
-//
-// Returns:
-//
-//	A randomized time.Duration between min delay and the current exponential limit.
-//	The result is guaranteed to be capped by maxDelay.
-func (f *FullJitter) Next(attempt int64) time.Duration {
-	// sleep = random_between(0, min(cap, base * 2^attempt))
-	limit := int64(f.baseDelay) * (1 << uint64(attempt))
+// Next returns random delay in [0, limit] and advances attempt counter
+func (f *FullJitter) Next() time.Duration {
+	limit := expLimit(f.baseDelay, f.maxDelay, f.step, f.attempt)
 
-	if limit > int64(f.maxDelay) || limit <= 0 {
-		limit = int64(f.maxDelay)
+	// counter stops at cap, same reason as in exponential
+	if limit < f.maxDelay {
+		f.attempt++
 	}
 
-	if limit == 0 {
-		return f.baseDelay
+	return fullJitter(limit)
+}
+
+// Reset sets attempt counter back to 0
+func (f *FullJitter) Reset() {
+	f.attempt = 0
+}
+
+func fullJitter(limit time.Duration) time.Duration {
+	// limit+1 would overflow at the very top, and Int64 already covers [0, MaxInt64]
+	if limit == math.MaxInt64 {
+		return time.Duration(rand.Int64())
 	}
 
-	return time.Duration(rand.Int64N(limit + 1))
+	return time.Duration(rand.Int64N(int64(limit) + 1))
 }

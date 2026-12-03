@@ -32,3 +32,9 @@ go.work.sum
 # .vscode/
 
 setup.sh
+
+*.csv
+
+/retry
+/docs
+/cmd

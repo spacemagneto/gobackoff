@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	backoff "github.com/spacemagneto/gobackoff"
+	backoff "github.com/spacemagneto/gobackoff/v2"
 )
 
 func main() {
@@ -50,10 +50,14 @@ func fetchDataWithRetry(ctx context.Context, url string) error {
 			}
 
 			if attempt == maxAttempts-1 {
-				return fmt.Errorf("exhausted retries: last error was %w", err)
+				if err != nil {
+					return fmt.Errorf("exhausted retries: last error was %w", err)
+				}
+
+				return fmt.Errorf("exhausted retries: last HTTP status was %d", resp.StatusCode)
 			}
 
-			delay := b.Next(int64(attempt))
+			delay := b.Next()
 			fmt.Printf("Retrying in %v due to error/status...\n", delay)
 
 			select {
@@ -64,7 +68,6 @@ func fetchDataWithRetry(ctx context.Context, url string) error {
 			}
 		}
 
-		// Success path
 		if resp != nil {
 			_ = resp.Body.Close()
 

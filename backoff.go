@@ -1,34 +1,35 @@
 package backoff
 
-import "time"
-
-const (
-	// DefaultMinBackoff is the starting delay used if a strategy
-	// is initialized with a zero or negative duration.
-	DefaultMinBackoff = 1 * time.Second
-
-	// DefaultMaxBackoff is the upper limit for any delay.
-	// No strategy will return a value exceeding this threshold.
-	DefaultMaxBackoff = 20 * time.Second
-
-	// DefaultStep is the base factor for exponential growth.
-	// A value of 2.0 represents a standard binary exponential backoff.
-	DefaultStep = 2.0
+import (
+	"time"
 )
 
-// Backoff defines the contract for various retry delay strategies.
-// It encapsulates the logic for calculating wait times between retries.
+const (
+	// DefaultMinBackoff is starting delay used when baseDelay is zero or negative
+	DefaultMinBackoff = 1 * time.Second
+
+	// DefaultMaxBackoff is upper limit used when maxDelay is zero or negative
+	DefaultMaxBackoff = 20 * time.Second
+
+	// DefaultStep is growth multiplier used when [WithStep] is omitted or <= 1
+	// Value 2.0 doubles delay on each retry.
+	DefaultStep = 2.0
+
+	// DefaultJitterFactor is default spread for [ProportionalJitter] around exponential delay
+	// Value 0.2 gives +-20%, matching gRPC connection backoff
+	// source: https://github.com/grpc/grpc/blob/master/doc/connection-backoff.md#proposed-backoff-algorithm
+	DefaultJitterFactor = 0.2
+)
+
+// Backoff returns retry delays for single retry chain
+//
+// Strategy tracks own state (attempt counter or previous delay), so caller just asks for next delay
+// One instance serves one chain and is not safe for concurrent use
+// Create new instance per chain, or call Reset after chain ends
 type Backoff interface {
-	// Next calculates the duration of the next delay.
-	//
-	// The meaning of the input argument depends on the implementation:
-	//   - For deterministic or exponential-based strategies (Exponential, FullJitter, EqualJitter),
-	//     it represents the current retry attempt number (1, 2, 3...).
-	//   - For state-aware strategies (DecorrelatedJitter), it represents the
-	//     previous delay duration in nanoseconds (time.Duration.Nanoseconds()).
-	//   - For static strategies (Fixed), the argument is ignored.
-	//
-	// The returned duration is guaranteed to be capped by the maxDelay
-	// configured during the strategy's initialization.
-	Next(arg int64) time.Duration
+	// Next returns delay before next retry, never above maxDelay.
+	Next() time.Duration
+
+	// Reset restarts chain so next call to Next returns first delay again.
+	Reset()
 }
